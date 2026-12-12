@@ -24,6 +24,8 @@
         ⚙
       </button>
 
+      <button type="button" id="openOrdersBtn" class="cart-btn">Sifarişlər</button>
+
       <button type="button" id="openCartBtn" class="cart-btn">
         Səbət <span id="cartCount" class="badge">0</span>
       </button>
@@ -59,6 +61,70 @@
       <button type="button" id="checkoutBtn" class="primary-btn">Sifariş et</button>
     </div>
   </aside>
+
+  <!-- SİFARİŞLƏR / TRACK -->
+  <aside id="ordersDrawer" class="cart-drawer orders-drawer" aria-label="Sifarişlər">
+    <div class="drawer-head">
+      <h2>Sifarişlər / Track</h2>
+      <button type="button" id="closeOrdersBtn" class="icon-close">✕</button>
+    </div>
+
+    <div id="ordersList" class="drawer-body"></div>
+
+    <div class="drawer-footer">
+      <div id="trackMessage" class="track-message"></div>
+      <button type="button" id="refreshTrackBtn" class="primary-btn">Yenilə</button>
+    </div>
+  </aside>
+
+  <!-- SİFARİŞ MƏLUMATLARI -->
+  <div id="checkoutModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+    <div class="modal-card checkout-card">
+      <div class="modal-head">
+        <h2 id="checkoutTitle">Çatdırılma məlumatları</h2>
+        <button type="button" id="closeCheckoutBtn" class="icon-close">✕</button>
+      </div>
+
+      <form id="checkoutForm">
+        <p id="checkoutSummary" class="subtle-line"></p>
+        <div class="field">
+          <label for="buyerName">Alıcı adı, soyadı</label>
+          <input id="buyerName" type="text" autocomplete="name" required />
+        </div>
+        <div class="field">
+          <label for="buyerPhone">Əlaqə telefonu</label>
+          <input id="buyerPhone" type="tel" inputmode="tel" placeholder="+994 50 123 45 67" pattern="\+994 \d{2} \d{3} \d{2} \d{2}" title="+994 XX XXX XX XX" required />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="city">Şəhər</label>
+            <input id="city" type="text" autocomplete="address-level2" required />
+          </div>
+          <div class="field">
+            <label for="district">Rayon</label>
+            <input id="district" type="text" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="address">Küçə / bina / mənzil</label>
+          <input id="address" type="text" autocomplete="street-address" required />
+        </div>
+        <div class="field">
+          <label for="deliveryNote">Əlavə qeyd</label>
+          <textarea id="deliveryNote" rows="2" placeholder="Kuryer üçün qeyd..."></textarea>
+        </div>
+        <p id="callNotice" class="call-notice"></p>
+        <button type="submit" class="primary-btn">Sifarişi təsdiqlə</button>
+      </form>
+
+      <div id="orderDone" class="hidden">
+        <p id="doneCode" class="done-code"></p>
+        <p id="doneInfo" class="subtle-line"></p>
+        <p id="doneNotice" class="call-notice"></p>
+        <button type="button" id="viewOrdersBtn" class="primary-btn">Sifarişlərə bax</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ÖZƏLLƏŞDİRMƏ / XÜSUSİ FİQUR PƏNCƏRƏSİ (QİYMƏT YOXDUR) -->
   <div id="customModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="customModalTitle">

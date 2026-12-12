@@ -1,6 +1,9 @@
 // GOOGLE SHEETS .CSV LİNKİ (BOŞ QALA BİLƏR):
 const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT7a7ff8J1mI7--JhyO4YtAPNZ8jKPt4e9i9rnYmyyR8WEYHjrKOkGChrVBBFneS2wwV8beQUZLJyBM/pub?gid=0&single=true&output=csv";
 
+// GOOGLE SHEETS "Tracking" VƏRƏQİNİN .CSV LİNKİ (başlıqlar: trackingCode,status,updatedAt,note):
+const GOOGLE_TRACK_CSV_URL = "";
+
 let products = [];
 const activeKey = localStorage.getItem("tstoreActiveAccount");
 const accounts = JSON.parse(localStorage.getItem("tstoreAccounts") || "{}");
@@ -17,6 +20,8 @@ const accountDueEl = document.getElementById("accountDue");
 const customModal = document.getElementById("customModal");
 const backdrop = document.getElementById("backdrop");
 const themeToggle = document.getElementById("themeToggle");
+const ordersDrawer = document.getElementById("ordersDrawer");
+const checkoutModal = document.getElementById("checkoutModal");
 
 if (!account) {
   window.location.href = "index.html";
@@ -161,17 +166,30 @@ function syncProductButtons() {
 }
 
 // SƏBƏT VƏ HESAB
+// Fon pərdəsi: hər hansı panel/pəncərə açıqdırsa görünür
+function syncBackdrop() {
+  const open =
+    [cartDrawer, ordersDrawer].some((d) => d && d.classList.contains("open")) ||
+    [customModal, checkoutModal].some((m) => m && !m.classList.contains("hidden"));
+  if (backdrop) backdrop.classList.toggle("hidden", !open);
+}
+
 function openCart() {
   updateCartUI();
-  if (backdrop) backdrop.classList.remove("hidden");
   if (cartDrawer) cartDrawer.classList.add("open");
+  syncBackdrop();
 }
 
 function closeCart() {
   if (cartDrawer) cartDrawer.classList.remove("open");
-  if (backdrop && customModal && customModal.classList.contains("hidden")) {
-    backdrop.classList.add("hidden");
-  }
+  syncBackdrop();
+}
+
+function closeAll() {
+  closeCart();
+  closeOrders();
+  closeCustomModal();
+  closeCheckout();
 }
 
 const openCartBtn = document.getElementById("openCartBtn");
@@ -237,7 +255,7 @@ function updateCartUI() {
           (req) => `
           <div class="custom-req-card">
             <div class="custom-req-top">
-              <span>${req.note}</span>
+              <span>${esc(req.note)}</span>
               <span>${typeof req.assignedPrice === "number" ? req.assignedPrice + " AZN" : "Qiymət gözlənilir"}</span>
             </div>
             <span style="color: var(--muted);">${req.fileName}</span>
@@ -251,15 +269,13 @@ function updateCartUI() {
 
 // ÖZƏLLƏŞDİRMƏ / XÜSUSİ FİQUR PƏNCƏRƏSİ
 function openCustomModal() {
-  if (backdrop) backdrop.classList.remove("hidden");
   if (customModal) customModal.classList.remove("hidden");
+  syncBackdrop();
 }
 
 function closeCustomModal() {
   if (customModal) customModal.classList.add("hidden");
-  if (backdrop && cartDrawer && !cartDrawer.classList.contains("open")) {
-    backdrop.classList.add("hidden");
-  }
+  syncBackdrop();
 }
 
 const openCustomBtn = document.getElementById("openCustomBtn");
@@ -270,34 +286,284 @@ if (closeCustomBtn) closeCustomBtn.addEventListener("click", closeCustomModal);
 
 if (backdrop) {
   backdrop.addEventListener("click", () => {
-    closeCart();
-    closeCustomModal();
+    closeAll();
   });
 }
 
-// SİFARİŞ ET
-const checkoutBtn = document.getElementById("checkoutBtn");
-if (checkoutBtn) {
-  checkoutBtn.addEventListener("click", () => {
-    if (!account || account.cart.length === 0) {
-      alert("Səbət boşdur.");
-      return;
-    }
+// SİFARİŞ ET: çatdırılma məlumatları → sifariş → Sifarişlər / Track
+const $ = (id) => document.getElementById(id);
+const val = (id) => $(id).value.trim();
+const PENDING = "Zəng gözlənilir";
+const CANCELLED = "Ləğv edildi (48 saat cavabsız)";
+const STEPS = ["Təsdiqləndi", "3D Çapda", "Qablaşdırılır", "Kuryerdə", "Çatdırıldı"];
+const HOLD_MS = 48 * 60 * 60 * 1000;
+const CALL_NOTICE =
+  "Doğrulama məqsədilə sizə zəng ediləcək. Zəhmət olmasa bunu nəzərə alın: əgər zəngə cavab gəlməsə, 48 saat ərzində geri dönüş edilməlidir, əks halda sifariş avtomatik ləğv ediləcək.";
 
-    const orderTotal = account.cart.reduce((s, i) => s + i.price, 0);
-    account.orders.push({
-      items: [...account.cart],
-      total: orderTotal,
-      date: new Date().toLocaleString("az-AZ"),
-    });
-    account.balanceDue += orderTotal;
-    account.cart = [];
+const fmt = (ms) => new Date(ms).toLocaleString("az-AZ");
+const norm = (s) => String(s || "").trim().toLowerCase();
+const isPending = (o) => norm(o.status) === norm(PENDING);
+const isCancelled = (o) => norm(o.status).startsWith("ləğv");
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// +994 XX XXX XX XX
+function formatPhone(v) {
+  let d = String(v).replace(/\D/g, "");
+  if (d.startsWith("994")) d = d.slice(3);
+  d = d.replace(/^0+/, "").slice(0, 9);
+  const parts = [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean);
+  return "+994 " + parts.join(" ");
+}
+
+// Səbətdəki təkrarlanan məhsulları say üzrə qruplaşdırır (köhnə sifarişlərlə də işləyir)
+function groupItems(items) {
+  const map = new Map();
+  items.forEach((i) => {
+    const key = i.id || i.name;
+    const qty = i.qty || 1;
+    if (map.has(key)) map.get(key).qty += qty;
+    else map.set(key, { id: i.id, name: i.name, price: i.price, qty });
+  });
+  return [...map.values()];
+}
+
+function setStep(n) {
+  $("checkoutForm").classList.toggle("hidden", n !== 1);
+  $("orderDone").classList.toggle("hidden", n !== 2);
+  $("checkoutTitle").textContent = n === 1 ? "Çatdırılma məlumatları" : "Sifariş qəbul edildi";
+}
+
+function openCheckout() {
+  if (!account || account.cart.length === 0) {
+    alert("Səbət boşdur.");
+    return;
+  }
+  closeCart();
+  const total = account.cart.reduce((s, i) => s + i.price, 0);
+  $("checkoutSummary").textContent = `${account.cart.length} məhsul • ${total} AZN`;
+  $("buyerName").value = account.fullName || "";
+  $("buyerPhone").value = formatPhone(account.phone || "");
+  $("callNotice").textContent = CALL_NOTICE;
+  setStep(1);
+  checkoutModal.classList.remove("hidden");
+  syncBackdrop();
+}
+
+function closeCheckout() {
+  checkoutModal.classList.add("hidden");
+  syncBackdrop();
+}
+
+function newTrackingCode() {
+  let code;
+  do {
+    code = "TRK-" + (100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  } while (account.orders.some((o) => o.trackingCode === code));
+  return code;
+}
+
+$("buyerPhone").addEventListener("input", (e) => {
+  e.target.value = formatPhone(e.target.value);
+});
+
+$("checkoutForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!account || account.cart.length === 0) return;
+
+  const items = groupItems(account.cart);
+  const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const createdAt = Date.now();
+  const expiresAt = createdAt + HOLD_MS;
+  const trackingCode = newTrackingCode();
+
+  account.orders.push({
+    id: trackingCode,
+    trackingCode,
+    createdAt,
+    expiresAt,
+    date: fmt(createdAt),
+    items,
+    total,
+    customer: { name: val("buyerName"), phone: val("buyerPhone") },
+    delivery: { city: val("city"), district: val("district"), address: val("address"), note: val("deliveryNote") },
+    status: PENDING,
+    statusUpdatedAt: fmt(createdAt),
+    trackNote: "",
+    trackFound: null,
+  });
+  account.balanceDue += total;
+  account.cart = [];
+  saveAccount();
+  updateCartUI();
+  syncProductButtons();
+  e.target.reset();
+
+  $("doneCode").textContent = trackingCode;
+  $("doneInfo").textContent = `Zəng təsdiqi üçün son tarix: ${fmt(expiresAt)}`;
+  $("doneNotice").textContent = CALL_NOTICE;
+  setStep(2);
+});
+
+$("viewOrdersBtn").addEventListener("click", () => {
+  closeCheckout();
+  openOrders();
+});
+$("closeCheckoutBtn").addEventListener("click", closeCheckout);
+$("checkoutBtn").addEventListener("click", openCheckout);
+
+// 48 SAAT QAYDASI: zənglə təsdiqlənməyən sifariş avtomatik ləğv olunur
+function applyExpiry() {
+  const now = Date.now();
+  let changed = false;
+  account.orders.forEach((o) => {
+    if (o.expiresAt && isPending(o) && now >= o.expiresAt) {
+      o.status = CANCELLED;
+      o.statusUpdatedAt = fmt(now);
+      account.balanceDue = Math.max(0, account.balanceDue - o.total);
+      changed = true;
+    }
+  });
+  if (changed) {
     saveAccount();
     updateCartUI();
-    syncProductButtons();
-    alert("Sifariş qeydə alındı və hesabınıza əlavə olundu.");
-  });
+  }
 }
+
+// SİFARİŞLƏR / TRACK
+function stepsHtml(o) {
+  const idx = STEPS.findIndex((s) => norm(s) === norm(o.status));
+  if (idx < 0 && !isPending(o)) return "";
+  return `<div class="track-steps">${STEPS.map(
+    (s, i) => `<div class="track-step ${i <= idx ? "done" : ""} ${i === idx ? "current" : ""}"><i></i><small>${s}</small></div>`
+  ).join("")}</div>`;
+}
+
+function renderOrders() {
+  const list = $("ordersList");
+  const top = list.scrollTop;
+  if (account.orders.length === 0) {
+    list.innerHTML = `<p style="color: var(--muted); font-size: 0.88rem;">Hələ sifariş yoxdur.</p>`;
+    return;
+  }
+
+  list.innerHTML = [...account.orders]
+    .reverse()
+    .map((o) => {
+      const status = o.status || "Qeydə alındı";
+      const pill = isCancelled(o) ? "cancelled" : norm(status) === norm(STEPS[STEPS.length - 1]) ? "done" : "";
+      const lines = groupItems(o.items || [])
+        .map((i) => `<div class="order-line"><span>${esc(i.name)} × ${i.qty} <small>(${i.price} AZN)</small></span><span>${i.price * i.qty} AZN</span></div>`)
+        .join("");
+      const d = o.delivery;
+      const address = d ? [d.city, d.district, d.address].filter(Boolean).map(esc).join(", ") : "";
+      return `
+        <article class="order-card">
+          <div class="order-top">
+            <strong class="track-code">${esc(o.trackingCode || "—")}</strong>
+            <span class="status-pill ${pill}">${esc(status)}</span>
+          </div>
+          <div class="order-meta">Sifariş: ${esc(o.date)}<br />Son yenilənmə: ${esc(o.statusUpdatedAt || o.date)}</div>
+          ${stepsHtml(o)}
+          ${o.trackNote ? `<div class="order-info"><b>Qeyd:</b> ${esc(o.trackNote)}</div>` : ""}
+          ${o.trackFound === false ? `<div class="order-info">Cədvəldə bu kod üçün sətir tapılmadı, son məlum status göstərilir.</div>` : ""}
+          ${o.expiresAt ? `<div class="call-notice">${CALL_NOTICE}${isPending(o) ? `<br /><b>Son tarix:</b> ${fmt(o.expiresAt)}` : ""}</div>` : ""}
+          <div class="order-items">${lines}</div>
+          <div class="order-line order-total"><span>Ümumi</span><span>${o.total} AZN</span></div>
+          ${o.customer ? `<div class="order-info"><b>Alıcı:</b> ${esc(o.customer.name)} • ${esc(o.customer.phone)}</div>` : ""}
+          ${address ? `<div class="order-info"><b>Ünvan:</b> ${address}${d.note ? `<br /><b>Qeyd:</b> ${esc(d.note)}` : ""}</div>` : ""}
+        </article>
+      `;
+    })
+    .join("");
+  list.scrollTop = top;
+}
+
+// Google Sheets-dən statusları çəkir. Cədvələ çatılıbsa (və ya link yoxdursa) true qaytarır.
+async function refreshTracking(silent) {
+  const msg = $("trackMessage");
+  const btn = $("refreshTrackBtn");
+  const tracked = account.orders.filter((o) => o.trackingCode && !isCancelled(o));
+  if (tracked.length === 0) return true;
+  if (!GOOGLE_TRACK_CSV_URL) {
+    if (!silent) msg.textContent = "İzləmə cədvəli (GOOGLE_TRACK_CSV_URL) hələ konfiqurasiya olunmayıb. İlkin status göstərilir.";
+    return true;
+  }
+
+  if (!silent) {
+    btn.disabled = true;
+    msg.textContent = "Yenilənir...";
+  }
+  try {
+    const sep = GOOGLE_TRACK_CSV_URL.includes("?") ? "&" : "?";
+    const res = await fetch(`${GOOGLE_TRACK_CSV_URL}${sep}_=${Date.now()}`);
+    if (!res.ok) throw new Error(res.status);
+    const rows = (await res.text()).trim().split(/\r?\n/).slice(1).map(parseCsvLine);
+
+    // Eyni kod bir neçə dəfə varsa, sonuncu sətir qüvvədədir
+    const latest = new Map();
+    rows.forEach(([code, status, updatedAt, note]) => {
+      if (code) latest.set(code.trim().toUpperCase(), { status: (status || "").trim(), updatedAt: (updatedAt || "").trim(), note: (note || "").trim() });
+    });
+
+    const now = fmt(Date.now());
+    let found = 0;
+    tracked.forEach((o) => {
+      const r = latest.get(o.trackingCode.toUpperCase());
+      if (r && r.status) {
+        o.status = r.status;
+        o.statusUpdatedAt = r.updatedAt || now;
+        o.trackNote = r.note;
+        o.trackFound = true;
+        found++;
+      } else {
+        o.trackFound = false;
+      }
+    });
+    saveAccount();
+    if (!silent) {
+      msg.textContent = found
+        ? `${found} sifariş yeniləndi (${now}).`
+        : "Cədvəldə hələ sifarişləriniz üçün sətir yoxdur. İlkin status saxlanıldı.";
+    }
+    return true;
+  } catch {
+    if (!silent) msg.textContent = "Yeniləmə alınmadı. İnternetə və cədvəl linkinə baxın.";
+    return false;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Əvvəl cədvəldən yenilə, sonra 48 saat qaydasını tətbiq et (cədvələ çatılmayıbsa ləğv etmə)
+async function syncOrders(silent) {
+  if (!account) return;
+  if (await refreshTracking(silent)) applyExpiry();
+  renderOrders();
+}
+
+function openOrders() {
+  renderOrders();
+  ordersDrawer.classList.add("open");
+  syncBackdrop();
+  syncOrders(false);
+}
+
+function closeOrders() {
+  ordersDrawer.classList.remove("open");
+  syncBackdrop();
+}
+
+$("openOrdersBtn").addEventListener("click", openOrders);
+$("closeOrdersBtn").addEventListener("click", closeOrders);
+$("refreshTrackBtn").addEventListener("click", () => syncOrders(false));
+
+syncOrders(true);
+setInterval(() => {
+  if (account && account.orders.some(isPending)) syncOrders(true);
+}, 60000);
 
 // XÜSUSİ FİQUR GÖNDƏR
 const customOrderForm = document.getElementById("customOrderForm");

@@ -466,3 +466,177 @@ input:focus,
 textarea:focus {
   border-color: var(--accent);
 }
+/* ===== SİFARİŞ MƏLUMATLARI, SİFARİŞLƏR / TRACK ===== */
+.orders-drawer {
+  max-width: 440px;
+}
+
+.checkout-card {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.primary-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.track-message {
+  margin-bottom: 10px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.track-message:empty {
+  display: none;
+}
+
+.order-card {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.82rem;
+}
+
+.order-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.track-code {
+  font-size: 0.95rem;
+}
+
+.status-pill {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  transition: background-color 0.3s ease;
+}
+
+.status-pill.done {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.order-meta {
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.track-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.track-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.track-step i {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background-color 0.4s ease;
+}
+
+.track-step.done i {
+  background: var(--accent);
+}
+
+.track-step small {
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+
+.track-step.current small {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.order-items {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.order-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.order-line small {
+  color: var(--muted);
+}
+
+.order-total {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-weight: 700;
+}
+
+.order-info {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.order-info b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+}
+
+.call-notice {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--accent);
+  background: var(--surface-2);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.order-card .call-notice {
+  margin-bottom: 0;
+}
+
+.done-code {
+  margin-bottom: 6px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.status-pill.cancelled {
+  background: #b91c1c;
+  color: #ffffff;
+}
