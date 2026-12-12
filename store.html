@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TStore 3D</title>
+  <link rel="stylesheet" href="store.css" />
+</head>
+<body class="theme-dark">
+  <header class="topbar">
+    <div class="topbar-left">
+      <a href="index.html" class="brand">TStore 3D</a>
+      <span id="customerBadge" class="customer-badge"></span>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" id="themeToggle" class="theme-btn" aria-label="Temanı dəyiş" title="Temanı dəyiş">
+        <span class="theme-knob"></span>
+        <span class="theme-icon sun">☀</span>
+        <span class="theme-icon moon">☾</span>
+      </button>
+
+      <button type="button" id="openCustomBtn" class="icon-btn" aria-label="Özəlləşdirmə" title="Özəlləşdirmə">
+        ⚙
+      </button>
+
+      <button type="button" id="openCartBtn" class="cart-btn">
+        Səbət <span id="cartCount" class="badge">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="productsGrid" class="products-grid"></div>
+  </main>
+
+  <div id="backdrop" class="backdrop hidden"></div>
+
+  <!-- SƏBƏT VƏ HESAB YAN PANELİ -->
+  <aside id="cartDrawer" class="cart-drawer" aria-label="Səbət">
+    <div class="drawer-head">
+      <h2>Səbət</h2>
+      <button type="button" id="closeCartBtn" class="icon-close">✕</button>
+    </div>
+
+    <div id="cartItems" class="drawer-body"></div>
+
+    <div id="accountCustomList" class="account-custom-box"></div>
+
+    <div class="drawer-footer">
+      <div class="total-line">
+        <span>Səbət cəmi</span>
+        <strong id="cartTotal">0 AZN</strong>
+      </div>
+      <div class="total-line subtle-line">
+        <span>Təsdiqlənmiş borc / hesab</span>
+        <strong id="accountDue">0 AZN</strong>
+      </div>
+      <button type="button" id="checkoutBtn" class="primary-btn">Sifariş et</button>
+    </div>
+  </aside>
+
+  <!-- ÖZƏLLƏŞDİRMƏ / XÜSUSİ FİQUR PƏNCƏRƏSİ (QİYMƏT YOXDUR) -->
+  <div id="customModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="customModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="customModalTitle">⚙</h2>
+        <button type="button" id="closeCustomBtn" class="icon-close">✕</button>
+      </div>
+
+      <form id="customOrderForm">
+        <div class="field">
+          <label for="customImage">Şəkil</label>
+          <input id="customImage" type="file" accept="image/*" required />
+        </div>
+
+        <div class="field">
+          <label for="customNote">Qeyd</label>
+          <textarea id="customNote" rows="3" placeholder="Ölçü, rəng, qeyd..." required></textarea>
+        </div>
+
+        <button type="submit" class="primary-btn">Göndər</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="store.js"></script>
+</body>
+</html>
