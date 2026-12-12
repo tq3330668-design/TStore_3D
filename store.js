@@ -2,7 +2,10 @@
 const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT7a7ff8J1mI7--JhyO4YtAPNZ8jKPt4e9i9rnYmyyR8WEYHjrKOkGChrVBBFneS2wwV8beQUZLJyBM/pub?gid=0&single=true&output=csv";
 
 // GOOGLE SHEETS "Tracking" VƏRƏQİNİN .CSV LİNKİ (başlıqlar: trackingCode,status,updatedAt,note):
-const GOOGLE_TRACK_CSV_URL = "";
+const GOOGLE_TRACK_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRQZcNqBJ_yobvPS1nwDjJ4p5JsTgZU4rFfgFtb-jnxpuHrGc_5eJdoHiWlyTO0Vdeufjb8rt_xNpiK/pub?gid=0&single=true&output=csv";
+
+// GOOGLE APPS SCRIPT WEB APP ÜNVANI (/exec). Sifarişi "Orders" vərəqinə yazır və e-poçt göndərir (apps-script.gs):
+const GOOGLE_ORDERS_SCRIPT_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRg8FoaLs8vm_GZK_VqZwMhXRCKcHGyzxhUE4vAmkhIu8mRKUZ2BB8LJ6tQuO0Dibzvn5IPgQzTJziw/pub?gid=0&single=true&output=csv";
 
 let products = [];
 const activeKey = localStorage.getItem("tstoreActiveAccount");
@@ -346,6 +349,8 @@ function openCheckout() {
   $("checkoutSummary").textContent = `${account.cart.length} məhsul • ${total} AZN`;
   $("buyerName").value = account.fullName || "";
   $("buyerPhone").value = formatPhone(account.phone || "");
+  const lastMail = [...account.orders].reverse().map((o) => o.customer && o.customer.email).find(Boolean);
+  $("buyerEmail").value = account.email || lastMail || "";
   $("callNotice").textContent = CALL_NOTICE;
   setStep(1);
   checkoutModal.classList.remove("hidden");
@@ -369,7 +374,7 @@ $("buyerPhone").addEventListener("input", (e) => {
   e.target.value = formatPhone(e.target.value);
 });
 
-$("checkoutForm").addEventListener("submit", (e) => {
+$("checkoutForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!account || account.cart.length === 0) return;
 
@@ -379,7 +384,7 @@ $("checkoutForm").addEventListener("submit", (e) => {
   const expiresAt = createdAt + HOLD_MS;
   const trackingCode = newTrackingCode();
 
-  account.orders.push({
+  const order = {
     id: trackingCode,
     trackingCode,
     createdAt,
@@ -387,13 +392,18 @@ $("checkoutForm").addEventListener("submit", (e) => {
     date: fmt(createdAt),
     items,
     total,
-    customer: { name: val("buyerName"), phone: val("buyerPhone") },
+    customer: { name: val("buyerName"), phone: val("buyerPhone"), email: val("buyerEmail").toLowerCase() },
     delivery: { city: val("city"), district: val("district"), address: val("address"), note: val("deliveryNote") },
     status: PENDING,
     statusUpdatedAt: fmt(createdAt),
     trackNote: "",
     trackFound: null,
-  });
+    paid: false,
+    sync: null,
+    syncTries: 0,
+  };
+  account.orders.push(order);
+  // balanceDue = gözlənilən ödəniş. Saytdan pul çıxılmır/alınmır; yalnız ləğv olunanda və ya cədvəldə "paid" qeyd ediləndə azalır.
   account.balanceDue += total;
   account.cart = [];
   saveAccount();
@@ -405,6 +415,9 @@ $("checkoutForm").addEventListener("submit", (e) => {
   $("doneInfo").textContent = `Zəng təsdiqi üçün son tarix: ${fmt(expiresAt)}`;
   $("doneNotice").textContent = CALL_NOTICE;
   setStep(2);
+  renderDone(order, true);
+  await sendOrder(order);
+  renderDone(order, false);
 });
 
 $("viewOrdersBtn").addEventListener("click", () => {
@@ -422,7 +435,7 @@ function applyExpiry() {
     if (o.expiresAt && isPending(o) && now >= o.expiresAt) {
       o.status = CANCELLED;
       o.statusUpdatedAt = fmt(now);
-      account.balanceDue = Math.max(0, account.balanceDue - o.total);
+      if (!o.paid) account.balanceDue = Math.max(0, account.balanceDue - o.total);
       changed = true;
     }
   });
@@ -431,6 +444,81 @@ function applyExpiry() {
     updateCartUI();
   }
 }
+
+// MAĞAZAYA GÖNDƏRMƏ (Google Apps Script) + ÖDƏNİŞ QEYDİ
+const PAID_RE = /^(paid|ödənilib|ödənildi|bəli|yes|true|1)$/i;
+const sendingNow = new Set();
+
+async function sendOrder(o) {
+  if (sendingNow.has(o.trackingCode)) return;
+  if (!GOOGLE_ORDERS_SCRIPT_URL) {
+    o.sync = "off";
+    saveAccount();
+    return;
+  }
+  sendingNow.add(o.trackingCode);
+  try {
+    // text/plain: preflight-sız sorğu (Apps Script CORS preflight-ı dəstəkləmir)
+    const res = await fetch(GOOGLE_ORDERS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ trackingCode: o.trackingCode, createdAt: o.createdAt, customer: o.customer, delivery: o.delivery, items: o.items }),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Skript xətası");
+    o.sync = "sent";
+    if (data.mail) o.mail = data.mail;
+  } catch (err) {
+    console.warn("Sifariş mağazaya göndərilmədi:", err);
+    o.sync = "failed";
+    o.syncTries = (o.syncTries || 0) + 1;
+  } finally {
+    sendingNow.delete(o.trackingCode);
+  }
+  saveAccount();
+}
+
+function syncText(o, sending) {
+  if (sending) return "Sifariş mağazaya göndərilir...";
+  if (o.sync === "sent") return "Sifariş mağazaya göndərildi.";
+  if (o.sync === "failed") return "Sifariş mağazaya göndərilə bilmədi (internet və ya server xətası), amma hesabınızda saxlanılıb.";
+  return "Sifariş yalnız bu cihazda saxlanıldı: mağazaya göndərmə ünvanı hələ qurulmayıb.";
+}
+
+function mailText(o) {
+  const email = o.customer && o.customer.email;
+  if (!email) return "E-poçt yazılmadığı üçün təsdiq məktubu göndərilmir.";
+  if (o.sync !== "sent" || !o.mail) return "";
+  if (o.mail.customer === "ok") return `Təsdiq məktubu ${email} ünvanına göndərildi.`;
+  if (o.mail.customer === "error" || o.mail.customer === "invalid") return "Təsdiq məktubu göndərilə bilmədi, e-poçt ünvanını yoxlayın.";
+  return "";
+}
+
+function renderDone(o, sending) {
+  $("doneSync").textContent = `${syncText(o, sending)} ${sending ? "" : mailText(o)}`.trim();
+}
+
+function syncLineHtml(o) {
+  if (!o.sync) return "";
+  const retry =
+    o.sync === "failed" && !isCancelled(o)
+      ? ` <button type="button" class="remove-btn" onclick="retryOrderSync('${o.trackingCode}')">Yenidən göndər</button>`
+      : "";
+  return `<div class="order-info ${o.sync === "sent" ? "" : "warn"}">${syncText(o)} ${esc(mailText(o))}${retry}</div>`;
+}
+
+function paymentLineHtml(o) {
+  if (!o.trackingCode || isCancelled(o)) return "";
+  return `<div class="order-info">${o.paid ? "Ödəniş: alınıb." : "Ödəniş saytda alınmır. Məbləği mağaza sizinlə əlaqə saxlayaraq alacaq."}</div>`;
+}
+
+window.retryOrderSync = async function (code) {
+  const o = account && account.orders.find((x) => x.trackingCode === code);
+  if (!o || isCancelled(o)) return;
+  o.syncTries = 0;
+  await sendOrder(o);
+  renderOrders();
+};
 
 // SİFARİŞLƏR / TRACK
 function stepsHtml(o) {
@@ -470,9 +558,11 @@ function renderOrders() {
           ${o.trackNote ? `<div class="order-info"><b>Qeyd:</b> ${esc(o.trackNote)}</div>` : ""}
           ${o.trackFound === false ? `<div class="order-info">Cədvəldə bu kod üçün sətir tapılmadı, son məlum status göstərilir.</div>` : ""}
           ${o.expiresAt ? `<div class="call-notice">${CALL_NOTICE}${isPending(o) ? `<br /><b>Son tarix:</b> ${fmt(o.expiresAt)}` : ""}</div>` : ""}
+          ${syncLineHtml(o)}
           <div class="order-items">${lines}</div>
           <div class="order-line order-total"><span>Ümumi</span><span>${o.total} AZN</span></div>
-          ${o.customer ? `<div class="order-info"><b>Alıcı:</b> ${esc(o.customer.name)} • ${esc(o.customer.phone)}</div>` : ""}
+          ${paymentLineHtml(o)}
+          ${o.customer ? `<div class="order-info"><b>Alıcı:</b> ${esc(o.customer.name)} • ${esc(o.customer.phone)}${o.customer.email ? `<br /><b>E-poçt:</b> ${esc(o.customer.email)}` : ""}</div>` : ""}
           ${address ? `<div class="order-info"><b>Ünvan:</b> ${address}${d.note ? `<br /><b>Qeyd:</b> ${esc(d.note)}` : ""}</div>` : ""}
         </article>
       `;
@@ -504,8 +594,8 @@ async function refreshTracking(silent) {
 
     // Eyni kod bir neçə dəfə varsa, sonuncu sətir qüvvədədir
     const latest = new Map();
-    rows.forEach(([code, status, updatedAt, note]) => {
-      if (code) latest.set(code.trim().toUpperCase(), { status: (status || "").trim(), updatedAt: (updatedAt || "").trim(), note: (note || "").trim() });
+    rows.forEach(([code, status, updatedAt, note, payment]) => {
+      if (code) latest.set(code.trim().toUpperCase(), { status: (status || "").trim(), updatedAt: (updatedAt || "").trim(), note: (note || "").trim(), paid: PAID_RE.test((payment || "").trim()) });
     });
 
     const now = fmt(Date.now());
@@ -517,12 +607,17 @@ async function refreshTracking(silent) {
         o.statusUpdatedAt = r.updatedAt || now;
         o.trackNote = r.note;
         o.trackFound = true;
+        if (r.paid && !o.paid) {
+          o.paid = true;
+          account.balanceDue = Math.max(0, account.balanceDue - o.total);
+        }
         found++;
       } else {
         o.trackFound = false;
       }
     });
     saveAccount();
+    updateCartUI();
     if (!silent) {
       msg.textContent = found
         ? `${found} sifariş yeniləndi (${now}).`
@@ -541,6 +636,7 @@ async function refreshTracking(silent) {
 async function syncOrders(silent) {
   if (!account) return;
   if (await refreshTracking(silent)) applyExpiry();
+  for (const o of account.orders) if (o.sync === "failed" && !isCancelled(o) && (o.syncTries || 0) < 5) await sendOrder(o);
   renderOrders();
 }
 

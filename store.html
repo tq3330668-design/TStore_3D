@@ -55,7 +55,7 @@
         <strong id="cartTotal">0 AZN</strong>
       </div>
       <div class="total-line subtle-line">
-        <span>Təsdiqlənmiş borc / hesab</span>
+        <span>Gözlənilən ödəniş (saytda alınmır)</span>
         <strong id="accountDue">0 AZN</strong>
       </div>
       <button type="button" id="checkoutBtn" class="primary-btn">Sifariş et</button>
@@ -95,6 +95,11 @@
           <label for="buyerPhone">Əlaqə telefonu</label>
           <input id="buyerPhone" type="tel" inputmode="tel" placeholder="+994 50 123 45 67" pattern="\+994 \d{2} \d{3} \d{2} \d{2}" title="+994 XX XXX XX XX" required />
         </div>
+        <div class="field">
+          <label for="buyerEmail">E-poçt (istəyə bağlı)</label>
+          <input id="buyerEmail" type="email" autocomplete="email" placeholder="ad@example.com" />
+          <span class="field-hint">Yazsanız, təsdiq məktubu və izləmə kodu bu ünvana göndəriləcək. Boş qoysanız məktub göndərilmir, sifariş yenə də Sifarişlər bölməsində izlənilə bilər.</span>
+        </div>
         <div class="field-row">
           <div class="field">
             <label for="city">Şəhər</label>
@@ -120,6 +125,7 @@
       <div id="orderDone" class="hidden">
         <p id="doneCode" class="done-code"></p>
         <p id="doneInfo" class="subtle-line"></p>
+        <p id="doneSync" class="subtle-line"></p>
         <p id="doneNotice" class="call-notice"></p>
         <button type="button" id="viewOrdersBtn" class="primary-btn">Sifarişlərə bax</button>
       </div>

@@ -640,3 +640,19 @@ textarea:focus {
   background: #b91c1c;
   color: #ffffff;
 }
+
+.field-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.order-info.warn {
+  color: #ef4444;
+}
+
+.order-info .remove-btn {
+  margin-left: 4px;
+}
